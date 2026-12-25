@@ -1,5 +1,7 @@
 # License persistence corrections
 
+## Client-side corrections
+
 Replace the corresponding frontend files with these versions and test the license flow.
 
 Corrections include:
@@ -12,7 +14,22 @@ Corrections include:
 - Browser storage failure notifications.
 - IndexedDB write completion before promises resolve.
 - Settings, issued-code, and audit-log backup, merge, and restore handling.
+- Per-user SQL loading and saving with protection against cross-account races.
 
-Test by signing in, entering a valid license, refreshing the page, and confirming that the license remains active without re-entry.
+## MySQL and PHP setup
 
-SQL persistence is not included because no SQL backend was provided.
+1. Run `sql/001_create_licenses_table.sql` in the target MySQL database.
+2. Deploy `api/license.php` to a web-accessible PHP endpoint with PDO MySQL enabled.
+3. Configure these environment variables for the PHP process:
+   - `MYSQL_HOST`
+   - `MYSQL_PORT`
+   - `MYSQL_DATABASE`
+   - `MYSQL_USERNAME`
+   - `MYSQL_PASSWORD`
+   - `LICENSE_SECRET`
+   - `APP_ORIGIN`
+4. `LICENSE_SECRET` must match the secret used to derive existing license codes. Rotate any exposed credentials and keep them out of the repository.
+5. Set `globalThis.LICENSE_API_URL` or edit `API_URL` in `sqlLicenseStore.js` if the endpoint is not `/api/license.php`.
+6. Add authentication and authorization to the API before production use.
+
+Test by signing in, entering a valid license, refreshing the page, and confirming that the license remains active without re-entry and that the MySQL `licenses` row is updated.

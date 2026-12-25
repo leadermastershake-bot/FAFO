@@ -2,7 +2,8 @@ import React, { createContext, useContext, useEffect, useMemo, useState, useCall
 import { getAll, put, putMany, del as remove, clearStore, getSetting, setSetting, ALL_STORES } from './db'
 import { todayISO, inRange } from './dates'
 import { DEFAULT_BENEFIT_CONFIG } from './benefits'
-import { clearActivity, emptyLicense, getLastActivity, loadLicenseForUser, saveLicenseForUser, touchActivity, IDLE_MS } from './session'
+import { clearActivity, emptyLicense, getLastActivity, licenseKeyForUser, loadLicenseForUser, saveLicenseForUser, touchActivity, IDLE_MS } from './session'
+import { loadLicenseFromSql, saveLicenseToSql } from './sqlLicenseStore'
 import { getKeylessSession, clearKeylessSession, revokeKeyless } from './gsi'
 import { isUserAdmin } from './adminAuth'
 
@@ -38,6 +39,7 @@ export function StoreProvider({ children }) {
   const [toast, setToast] = useState(null)
   const [licenseModal, setLicenseModal] = useState({ open: false, feature: '' })
   const initialLoadDone = useRef(false)
+  const licenseOwnerRef = useRef(null)
 
   const showToast = useCallback((msg, kind = 'ok') => {
     setToast({ msg, kind, id: Date.now() })
@@ -105,7 +107,6 @@ export function StoreProvider({ children }) {
       if (restored) {
         touchActivity()
         setUser(restored)
-        setSettings((prev) => ({ ...prev, license: loadLicenseForUser(restored) }))
         return
       }
       const raw = localStorage.getItem('localAdminSession')
@@ -114,7 +115,6 @@ export function StoreProvider({ children }) {
         if (u && (u.id || u.email)) {
           touchActivity()
           setUser(u)
-          setSettings((prev) => ({ ...prev, license: loadLicenseForUser(u) }))
         }
       }
     } catch {}
@@ -123,7 +123,24 @@ export function StoreProvider({ children }) {
   // When user changes, load that user's license (per-user). Clear when no user.
   useEffect(() => {
     if (!loaded) return
-    setSettings((prev) => ({ ...prev, license: user ? loadLicenseForUser(user) : emptyLicense() }))
+    let cancelled = false
+    licenseOwnerRef.current = null
+    setSettings((prev) => ({ ...prev, license: emptyLicense() }))
+    ;(async () => {
+      const localLicense = user ? loadLicenseForUser(user) : emptyLicense()
+      const sqlLicense = user ? await loadLicenseFromSql(user).catch(() => null) : null
+      if (cancelled) return
+      const nextLicense = user
+        ? sqlLicense
+          ? { ...localLicense, ...sqlLicense, code: sqlLicense.code || localLicense.code }
+          : localLicense
+        : emptyLicense()
+      licenseOwnerRef.current = user ? licenseKeyForUser(user) : null
+      setSettings((prev) => ({ ...prev, license: nextLicense }))
+    })()
+    return () => {
+      cancelled = true
+    }
   }, [loaded, user?.id, user?.email])
 
   const hardLogout = useCallback(async (msg) => {
@@ -131,6 +148,7 @@ export function StoreProvider({ children }) {
     try { clearKeylessSession() } catch {}
     try { localStorage.removeItem('localAdminSession') } catch {}
     clearActivity()
+    licenseOwnerRef.current = null
     setUser(null)
     setSettings((prev) => ({ ...prev, license: emptyLicense() }))
     if (msg) showToast(msg, 'warn')
@@ -178,24 +196,23 @@ export function StoreProvider({ children }) {
       // Never persist a global license; store per-user license separately.
       const toPersist = { ...next, license: emptyLicense() }
       setSetting('appSettings', toPersist)
-      // Persist per-user license only when it is actually activated.
-      if (user && next.license && (next.license.activated || next.license.code)) {
-        if (!saveLicenseForUser(user, next.license)) {
-          showToast('Could not save the license in this browser. Check browser storage settings.', 'warn')
-        }
-      }
       return next
     })
-  }, [user, showToast])
+  }, [])
 
   // Persist per-user license whenever it changes (and user exists).
   // IMPORTANT: never overwrite a stored license with an empty/default license.
   useEffect(() => {
-    if (!loaded || !user) return
+    if (!loaded || !user || licenseOwnerRef.current !== licenseKeyForUser(user)) return
     const lic = settings.license
     if (!lic || (!lic.activated && !lic.code)) return
     if (!saveLicenseForUser(user, lic)) {
       showToast('Could not save the license in this browser. Check browser storage settings.', 'warn')
+    }
+    if (lic.code) {
+      saveLicenseToSql(user, lic).catch(() => {
+        showToast('Could not save the license to the database.', 'warn')
+      })
     }
   }, [loaded, user, settings.license, showToast])
 
