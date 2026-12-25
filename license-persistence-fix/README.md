@@ -16,6 +16,12 @@ Corrections include:
 - Settings, issued-code, and audit-log backup, merge, and restore handling.
 - Per-user SQL loading and saving with protection against cross-account races.
 
+## Updated views
+
+- `views/LicenseModal.jsx` and `views/LicenseView.jsx` activate licenses through the SQL API and store the sanitized license returned by the server.
+- `views/Dashboard.jsx` uses expiration-aware license status.
+- `views/AuthView.jsx` reflects MySQL-backed license syncing.
+
 ## MySQL and PHP setup
 
 1. Run `sql/001_create_licenses_table.sql` in the target MySQL database.

@@ -10,8 +10,9 @@ async function request(action, user, license) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, key, license: license || null }),
   })
-  if (!response.ok) throw new Error(`License API error (${response.status})`)
-  return response.json()
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.error || `License API error (${response.status})`)
+  return data
 }
 
 export async function loadLicenseFromSql(user) {
