@@ -2,10 +2,31 @@
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
-$origin = getenv('APP_ORIGIN') ?: '*';
-header('Access-Control-Allow-Origin: ' . $origin);
 header('Access-Control-Allow-Headers: Content-Type');
 header('Access-Control-Allow-Methods: POST, OPTIONS');
+
+$config = [];
+$configFile = getenv('LICENSE_CONFIG_FILE') ?: dirname(__DIR__, 2) . '/license-db-config.php';
+if (is_file($configFile)) {
+    $loaded = require $configFile;
+    if (is_array($loaded)) {
+        $config = $loaded;
+    }
+}
+
+function env(string $key): ?string
+{
+    global $config;
+    $value = getenv($key);
+    if ($value !== false && $value !== '') {
+        return $value;
+    }
+    $value = $config[$key] ?? null;
+    return $value === null || $value === '' ? null : (string) $value;
+}
+
+$origin = env('APP_ORIGIN') ?: '*';
+header('Access-Control-Allow-Origin: ' . $origin);
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
@@ -17,12 +38,6 @@ function respond(array $payload, int $status = 200): void
     http_response_code($status);
     echo json_encode($payload);
     exit;
-}
-
-function env(string $key): ?string
-{
-    $value = getenv($key);
-    return $value === false || $value === '' ? null : $value;
 }
 
 function normalizeEmail(string $email): string

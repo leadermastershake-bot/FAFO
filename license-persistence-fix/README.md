@@ -26,14 +26,10 @@ Corrections include:
 
 1. Run `sql/001_create_licenses_table.sql` in the target MySQL database.
 2. Deploy `api/license.php` to a web-accessible PHP endpoint with PDO MySQL enabled.
-3. Configure these environment variables for the PHP process:
-   - `MYSQL_HOST`
-   - `MYSQL_PORT`
-   - `MYSQL_DATABASE`
-   - `MYSQL_USERNAME`
-   - `MYSQL_PASSWORD`
-   - `LICENSE_SECRET`
-   - `APP_ORIGIN`
+3. Configure the PHP process using environment variables or a config file:
+   - Required: `MYSQL_HOST`, `MYSQL_DATABASE`, `MYSQL_USERNAME`, `MYSQL_PASSWORD`, `LICENSE_SECRET`.
+   - Optional: `MYSQL_PORT` (defaults to `3306`) and `APP_ORIGIN`.
+   - To use a config file, copy `config/license-db-config.example.php` to `license-db-config.php` outside the public root and fill in the values. Set `LICENSE_CONFIG_FILE` to its path, or place it in the parent directory of the public root, which is the default lookup location.
 4. `LICENSE_SECRET` must match the secret used to derive existing license codes. Rotate any exposed credentials and keep them out of the repository.
 5. Set `globalThis.LICENSE_API_URL` or edit `API_URL` in `sqlLicenseStore.js` if the endpoint is not `/api/license.php`.
 6. Add authentication and authorization to the API before production use.
